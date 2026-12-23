@@ -6,6 +6,7 @@ class CAPM:
         self.stock_returns = stock_returns
         self.expected_market_returns = expected_market_returns
         self.risk_free_rate = risk_free_rate
+        self.market_variance = market_returns.var()
 
     def expected_annual_returns(self):
         covariance = []
