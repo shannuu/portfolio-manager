@@ -1,142 +1,192 @@
-﻿# Portfolio Manager
+# Portfolio Manager
 
-A small Python project for exploring mean-variance portfolio optimization. It downloads adjusted market prices, calculates daily returns, estimates annual expected returns and covariance, then searches for long-only portfolio weights with low variance and high Sharpe ratio.
+A small Python project for exploring mean-variance portfolio optimization. It downloads adjusted market prices, calculates returns, estimates expected returns and covariance, and samples long-only portfolio weights. The pipeline can return the optimizer results for scripts or detailed intermediate data for visualizations.
 
-This repository is an educational starting point. Its optimizer uses randomized sampling, and its outputs depend on the chosen assets, period, data, assumptions, and random samples. They are estimates for exploration, not guarantees of future performance.
+This is an educational project. Estimates depend on the assets, sample period, data, assumptions, and random portfolio samples; they do not guarantee future results.
 
-## What it does today
+## Current workflow
 
-The current pipeline supports two expected-return models:
+The reusable workflow is implemented in `src/portfolio/pipeline/portfolio_pipeline.py`:
 
-- **Historical mean (`base`)**: average daily return for each stock, multiplied by 252.
-- **CAPM (`capm`)**: estimates each stock's beta from covariance with a market return series, then applies the CAPM equation using the annualized market mean and a risk-free rate.
+```text
+stock tickers + market ticker + dates
+                 |
+             DataLoader
+                 |
+        select adjusted Close prices
+                 |
+   stock returns + market returns
+                 |
+   expected-return model (base or capm)
+                 |
+       annual covariance estimate
+                 |
+      10,000 sampled portfolios
+                 |
+  GMV and maximum-Sharpe portfolios
+```
 
-Risk is estimated with the sample covariance of daily stock returns, multiplied by 252. The optimizer draws 10,000 candidate weight vectors from a Dirichlet distribution. Those weights are nonnegative and sum to one, so the current search represents fully invested, long-only portfolios.
+In order, the pipeline downloads prices, selects the `Close` price table, calculates daily stock and market returns, estimates annual stock returns, calculates annual covariance, then calls the optimizer. The supported model names are `"base"` and `"capm"`.
 
-It identifies two candidates:
+### Expected-return models
 
-- **Global minimum-variance (GMV)**: the sampled portfolio with the lowest variance.
-- **Tangency portfolio**: the sampled portfolio with the highest Sharpe ratio, calculated from the supplied annual risk-free rate.
+- **Historical mean (`base`)**: each stock's average daily return multiplied by 252.
+- **CAPM (`capm`)**: estimates beta as stock-market covariance divided by market variance, then calculates the CAPM return using the annualized market mean and supplied risk-free rate.
 
-The reusable optimizer returns `(tangency_weights, gmv_weights, gmv_variance, max_sharpe)`. It does not currently return a plotting object or a full portfolio frontier. The exploratory notebook contains a separate plotting implementation.
+### Risk and optimization
+
+The project estimates annual risk with the sample covariance of daily stock returns multiplied by 252. The optimizer draws 10,000 weight vectors from a Dirichlet distribution. The weights are nonnegative and sum to one, so portfolios are fully invested and long-only.
+
+It keeps two sampled candidates:
+
+- **GMV**: the candidate with the lowest variance.
+- **Tangency**: the candidate with the highest Sharpe ratio relative to the supplied annual risk-free rate.
+
+The random search is approximate. Results can change between runs because there is no fixed random seed.
 
 ## Project layout
 
 ```text
 portfolio-manager/
-├── main.py
-├── README.md
-├── source.ipynb
-├── test.ipynb
-└── src/
-    └── portfolio/
-        ├── data/
-        │   ├── data_cleaning.py
-        │   ├── data_loader.py
-        │   └── returns.py
-        ├── expected_returns/
-        │   ├── base_model.py
-        │   └── capm.py
-        ├── optimization/
-        │   └── mpt.py
-        ├── pipeline/
-        │   └── portfolio_pipeline.py
-        ├── risk/
-        │   └── covariance.py
-        └── test/
-            ├── test_base.py
-            ├── test_data.py
-            └── test_mpt.py
+|-- main.py
+|-- README.md
+|-- source.ipynb
+|-- test.ipynb
+`-- src/
+    `-- portfolio/
+        |-- data/
+        |   |-- data_cleaning.py
+        |   |-- data_loader.py
+        |   `-- returns.py
+        |-- expected_returns/
+        |   |-- base_model.py
+        |   `-- capm.py
+        |-- optimization/
+        |   `-- mpt.py
+        |-- pipeline/
+        |   `-- portfolio_pipeline.py
+        |-- risk/
+        |   `-- covariance.py
+        |-- test/
+        |   |-- test_base.py
+        |   |-- test_data.py
+        |   `-- test_mpt.py
+        `-- visualization/
+            |-- __init__.py
+            |-- plots.py
+            `-- window.py
 ```
 
-- `data_loader.py` downloads price data through yfinance.
-- `data_cleaning.py` selects the `Close` field from the downloaded data; it does not yet do general cleaning.
-- `returns.py` calculates daily percentage returns for stocks and the market.
-- `base_model.py` and `capm.py` implement the expected-return models.
-- `covariance.py` calculates annualized sample covariance.
+- `data/data_loader.py` downloads prices with yfinance.
+- `data/data_cleaning.py` selects the `Close` field; it does not perform broader cleaning.
+- `data/returns.py` calculates simple daily percentage returns.
+- `expected_returns/` contains the historical-mean and CAPM models.
+- `risk/covariance.py` calculates annualized sample covariance.
 - `optimization/mpt.py` samples candidate portfolios and returns GMV and tangency results.
-- `portfolio_pipeline.py` connects those steps.
-- `main.py` contains a small runnable example.
-- `source.ipynb` walks through the project and explains its modules. `test.ipynb` contains the exploratory three-stock analysis. `test1.ipynb` is a local notebook excluded from Git by `.gitignore`.
-- `src/portfolio/test/` contains example scripts for individual pieces of the project.
+- `pipeline/portfolio_pipeline.py` connects the data, expected-return, risk, and optimization steps.
+- `visualization/plots.py` contains the individual chart functions and the dashboard figure.
+- `visualization/window.py` embeds the dashboard in a scrollable desktop window.
+- `main.py` contains the example configuration and a formatted terminal summary.
+- `source.ipynb` is the guided project walkthrough. `test.ipynb` is the exploratory three-stock analysis.
+- `src/portfolio/test/` contains executable examples; these are not automated tests.
 
-## Requirements
+## Requirements and setup
 
-Use Python 3.12 or a compatible Python version. The project currently uses:
-
-- `yfinance` for price downloads
-- `pandas` for time-series and tabular data
-- `numpy` for portfolio calculations
-- `matplotlib` and `seaborn` for exploratory plots in the notebook
-
-Install the dependencies in the active Python environment:
+Use Python 3.12 or a compatible version. Install the dependencies in the active environment:
 
 ```bash
 python -m pip install yfinance pandas numpy matplotlib seaborn
 ```
 
-There is no dependency lockfile or packaging configuration in the repository at this time.
+`tkinter` is also needed for the scrollable desktop dashboard. It is included with many standard Python installations; if it is missing, the command-line analysis still works, but the dashboard cannot open. This repository does not currently include a dependency lockfile or packaging configuration.
 
 ## Run the example
 
-From the repository root, run:
+From the repository root:
 
 ```bash
 python main.py
 ```
 
-The example in `main.py` uses GOOGL and JPM as stocks, SPY as the market ticker, dates from 2025-11-10 through 2026-11-10, a 4.87% annual risk-free rate, and the historical-mean model. It downloads data at runtime, so an internet connection and access to Yahoo Finance through yfinance are required. The specified end date follows the data provider's date-range convention and is generally treated as exclusive.
+The example uses NEM, CME, and COP as stocks, SPY as the market proxy, dates from 2020-01-01 through 2023-01-01, a 4.87% annual risk-free rate, and the CAPM model. Prices are downloaded at runtime, so an internet connection and access to Yahoo Finance through yfinance are required. The end date follows yfinance's date-range convention and is generally exclusive.
 
-`main()` returns the optimizer tuple described above. The command-line entry point prints that tuple. Portfolio weights are returned in the same order as the stock tickers supplied to the pipeline.
+The terminal prints the model, actual data date range, expected annual returns, then each selected portfolio's expected return, annualized risk, Sharpe ratio where applicable, and weights labeled by ticker.
 
-To use the pipeline from Python:
+## Pipeline return values
+
+The pipeline preserves its original tuple return by default:
 
 ```python
 from src.portfolio.pipeline.portfolio_pipeline import portfolio_pipeline
 
-stocks = ["GOOGL", "JPM"]
-market = "SPY"
-start = "2025-11-10"
-end = "2026-11-10"
-risk_free_rate = 0.0487  # annual rate as a decimal
-model = "base"           # or "capm"
-
 result = portfolio_pipeline(
-    stock_tickers=stocks,
-    market_ticker=market,
-    start=start,
-    end=end,
-    model=model,
-    risk_free_rate=risk_free_rate,
+    stock_tickers=["NEM", "CME", "COP"],
+    market_ticker="SPY",
+    start="2020-01-01",
+    end="2023-01-01",
+    model="capm",
+    risk_free_rate=0.0487,
 )
 
 tangency_weights, gmv_weights, gmv_variance, max_sharpe = result
 ```
 
-Use the risk-free rate as a decimal annual rate: for example, `0.0487` means 4.87%. The model argument must be `"base"` or `"capm"` in the current implementation.
+Set `include_details=True` when the intermediate data or portfolio samples are needed:
 
-## Explore the notebooks
+```python
+analysis = portfolio_pipeline(
+    stock_tickers=["NEM", "CME", "COP"],
+    market_ticker="SPY",
+    start="2020-01-01",
+    end="2023-01-01",
+    model="capm",
+    risk_free_rate=0.0487,
+    include_details=True,
+)
 
-Open `source.ipynb` for a guided walkthrough of the project modules and the end-to-end workflow. Open `test.ipynb` for the exploratory example using NEM, CME, and COP with SPY as the market proxy. That notebook examines return correlations and compares portfolio results based on historical-mean and CAPM expected returns. Notebook execution downloads current data for its configured historical date range and reruns the randomized portfolio search, so results can differ from saved outputs.
+print(analysis.expected_annual_returns)
+print(analysis.annual_covariance)
+print(analysis.tangency_weights)
+```
 
-## Important assumptions and limitations
+The returned `PortfolioAnalysis` object contains `model`, `risk_free_rate`, `prices`, `stock_returns`, `market_returns`, `expected_annual_returns`, `annual_covariance`, `tangency_weights`, `gmv_weights`, `gmv_variance`, `max_sharpe`, `portfolio_returns`, and `portfolio_risks`. The two sample arrays contain the returns and risks for the 10,000 portfolios generated in that run. `analysis.as_tuple()` gives the original four optimizer values.
 
-- Prices are requested with `auto_adjust=True`; the workflow then selects the downloaded `Close` values.
-- Daily returns are simple percentage changes. The first missing return is dropped.
+The risk-free rate is an annual decimal: `0.0487` means 4.87%. Weights are ordered to match the `stock_tickers` argument.
+
+## Visualizations
+
+Run the example with a scrollable dashboard:
+
+```bash
+python main.py --plots
+```
+
+The dashboard has five charts: cumulative growth across the full top row, followed by correlation, expected returns, sampled portfolio risk versus return, and GMV/tangency weights. It opens in one resizable window with a vertical scrollbar and mouse-wheel support. Close the window or press Escape to return to the terminal. The terminal summary prints after the dashboard closes.
+
+For notebook or custom use, the plotting functions accept a `PortfolioAnalysis` object. `plot_dashboard(analysis)` returns a Matplotlib figure and axes mapping. `show_scrollable_dashboard(analysis)` opens the desktop window. Individual functions are also available: `plot_returns`, `plot_correlation`, `plot_expected_returns`, `plot_portfolios`, and `plot_weights`. `plot_prices` remains available for a separate adjusted-price chart but is not included in the dashboard.
+
+## Notebooks
+
+Open `source.ipynb` for an explained walk-through of the project modules and portfolio workflow. Open `test.ipynb` for the exploratory example using NEM, CME, and COP with SPY. Both notebooks download data and rerun random portfolio sampling when executed, so new results may differ from saved outputs.
+
+## Assumptions and limitations
+
+- Prices are downloaded with `auto_adjust=True`; the workflow selects the resulting `Close` field.
+- Returns are simple daily percentage changes. The initial missing return is dropped.
 - Annualization uses 252 trading days for means and covariance.
-- The covariance matrix is a sample covariance estimate; no shrinkage or other adjustment is currently applied.
-- Optimization uses a finite random sample of 10,000 portfolios. It is an approximate search and can return different weights on different runs.
-- The current weight search is long-only and fully invested. It does not model leverage, short selling, position limits, or transaction costs.
-- There is no backtesting engine, out-of-sample validation, or performance guarantee in the current code.
-- Historical data and model estimates can be incomplete or change. Check downloaded data and assumptions before relying on results.
+- Covariance uses the sample estimator; there is no shrinkage or other adjustment.
+- Portfolio selection uses 10,000 random samples and can vary between runs.
+- The search is long-only and fully invested. It does not model leverage, short selling, position limits, or transaction costs.
+- There is no backtesting engine or out-of-sample validation in the current implementation.
+- Data downloads and model estimates can be incomplete or change. Review inputs and assumptions before relying on results.
 
-## Existing example scripts
+## Example scripts
 
-The scripts under `src/portfolio/test/` demonstrate the data helpers, historical-mean estimator, and optimizer with GOOGL and JPM. They are small executable examples; the repository does not currently include a configured automated test suite or test-runner setup.
+Files under `src/portfolio/test/` run small module examples using live yfinance data. They do not currently contain assertions or a configured automated test runner, so they should not be treated as a test suite.
 
 ## Roadmap
 
-The original README listed the following ideas. They remain future work and are not implemented by the current pipeline.
+The following items were in the original README and remain future work; they are not implemented in the current pipeline.
 
 ### Additional expected-return models
 
@@ -146,8 +196,6 @@ The original README listed the following ideas. They remain future work and are 
 - Other forecasts such as factor forecasts and analyst estimates.
 
 ### Additional covariance estimators
-
-In addition to the current sample covariance matrix:
 
 - Exponentially weighted covariance.
 - Ledoit-Wolf shrinkage covariance.
