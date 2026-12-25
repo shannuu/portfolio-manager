@@ -27,3 +27,6 @@ env/
 htmlcov/
 .tox/
 .nox/
+
+# Local exploratory notebook
+/test.ipynb
